@@ -572,4 +572,5 @@ Copyright (c) 2026 Harold Alejandro Villanueva Borda.
 
 **Harold Alejandro Villanueva Borda**
 
-[GitHub](https://github.com/HarryLexvb) · [Email](mailto:harrylex8@gmail.com)
+- [GitHub](https://github.com/HarryLexvb)
+- harrylex8@gmail.com
