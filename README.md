@@ -1,165 +1,173 @@
 # VideoCut Studio
 
-Non-destructive video editor: a React + Vite web app and a Fastify API that runs FFmpeg and, optionally,
-OpenAI Whisper. The user interface is in Spanish.
+<p align="center">
+  <strong>A browser-based, non-destructive video editing workspace with a local media-processing API.</strong><br>
+  Mark the segments to keep, review the timeline, then export video, audio, captures, or transcription.
+</p>
 
-Author and maintainer: Harold Alejandro Villanueva Borda - https://github.com/HarryLexvb/VideoEdition
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-2563eb.svg"></a>
+  <img alt="Node.js 22+" src="https://img.shields.io/badge/Node.js-22%2B-339933.svg">
+  <img alt="pnpm 11" src="https://img.shields.io/badge/pnpm-11-F69220.svg">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-149ECA.svg">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.9-3178C6.svg">
+</p>
 
-> Meant for local use. A server deployment needs the separate configuration in
-> [Server deployment](#server-deployment) and has the limits listed there.
+<p align="center">
+  <a href="#overview">Overview</a> · <a href="#screenshots">Screenshots</a> · <a href="#capabilities">Capabilities</a> ·
+  <a href="#architecture">Architecture</a> · <a href="#quick-start">Quick start</a> · <a href="#documentation">Documentation</a>
+</p>
 
-## Features
+> **Deployment boundary:** the default setup binds local services to loopback. The optional remote Compose configuration adds TLS and shared password protection for a small trusted group; it does not provide user accounts, per-user storage, or rate limiting. Review [Server deployment](#server-deployment) before exposing anything to a network.
 
-In the browser (no backend needed):
+## Overview
 
-- Local video loading with Uppy, native preview and dark/light theme.
-- Timeline with thumbnail and waveform tracks, cuts, keep/remove segments and undo/redo (`Ctrl+Z`, `Ctrl+Shift+Z`).
-- Frame captures per segment, downloadable as a ZIP.
-- Trim range markers and custom extraction ranges.
-- Local audio track extraction for preview.
+VideoCut Studio is a Spanish-language editing workspace for reviewing a video as a timeline, marking ranges to keep or remove, and producing derived media. Editing is non-destructive in the browser: the timeline and decisions are stored as editor state until an export or extraction job is submitted to the API.
 
-With the backend:
+The browser can preview and edit a local video without the API. Upload, server-side export, audio extraction, and transcription use the local Fastify API and tusd upload service.
 
-- Resumable upload through tusd (`VITE_TUS_ENDPOINT`).
-- Video export of the kept segments without re-encoding.
-- One MP3 per kept segment, Whisper transcription and a ZIP with audio, captures and `transcripcion.txt`.
+## Screenshots
 
-When both ends of the trim range are set, exports and audio extraction are limited to it. Cuts are
-made without re-encoding, so they land on the nearest keyframe rather than on the exact instant.
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/618a3b23-e180-46d3-bf15-2ab028e26027" alt="VideoCut Studio browser editor in its initial empty state" width="100%">
+</p>
+<p align="center"><em>Initial interface only: no media has been loaded and no editing or export workflow is shown.</em></p>
 
-## Repository layout
+## Capabilities
 
-| Path | Content |
+| In the browser | With the API |
 |---|---|
-| `src/` | Web app |
-| `apps/api/` | HTTP API and media processing |
-| `packages/contracts/` | Request and response types shared by both (types only) |
-| `tests/web/`, `tests/components/` | Web model and store tests; React component tests |
-| `docs/` | [Architecture](docs/architecture.md) and [HTTP contract](docs/contracts/api.md) |
+| Load and preview a local video | Resumable upload through tusd |
+| Inspect thumbnail and waveform tracks | Export kept segments as an MP4 without re-encoding |
+| Mark segments to keep or remove; undo and redo | Extract one MP3 for each kept segment |
+| Set a trim range and take frame captures | Optional Whisper transcription and result ZIPs |
+| Extract an audio track locally for preview | Poll job state and download results |
 
-Stack: React 19, TypeScript 5.9, Vite 8, Zustand, TanStack Query, Uppy, Tailwind CSS 3; Fastify 5,
-fluent-ffmpeg, archiver; tusd and Nginx in Docker.
+Cuts use stream copy and therefore align to the nearest keyframe, rather than guaranteeing frame-exact boundaries. When both trim-range markers are set, server exports and audio extraction are clipped to that range.
 
-## Requirements and setup
+## Technology stack
 
-- Node.js 22.13 or later. pnpm is pinned in `packageManager`; run `corepack enable`.
-- FFmpeg and FFprobe on `PATH` to run the API outside Docker.
+| Area | Technologies |
+|---|---|
+| Web application | React 19, TypeScript 5.9, Vite 8 |
+| Editor state and data | Zustand, TanStack Query |
+| Upload and media UI | Uppy, tus protocol, wavesurfer.js, Plyr |
+| API | Node.js 22+, Fastify 5, TypeScript |
+| Media and artifacts | FFmpeg / FFprobe, archiver, optional OpenAI Whisper |
+| Shared API contracts | Workspace TypeScript declarations in `packages/contracts` |
+| Local infrastructure | Docker Compose, tusd, Nginx |
+| Package management and checks | pnpm workspace, ESLint, TypeScript, Node test runner, Vitest |
 
-One `pnpm-lock.yaml` covers the workspace. Install from the root:
+## Architecture
+
+```mermaid
+flowchart LR
+    User[Browser user] --> Web[React editor]
+    Web --> State[Zustand editor state]
+    Web -->|HTTP jobs and polling| API[Fastify API]
+    Web -->|Resumable upload| Tus[tusd]
+    Tus -->|pre-create hook| API
+    API --> Validate[Validation and security]
+    Validate --> Queue[Bounded in-memory job queue]
+    Queue --> Media[FFmpeg / FFprobe services]
+    Media --> Storage[Local upload and result directories]
+    API --> Contracts[Shared TypeScript contracts]
+    Web --> Contracts
+```
+
+The web editor owns transient timeline state. The API validates request data, enforces configured bounds, queues work in memory, and writes artifacts to dedicated local directories. Shared contracts keep the browser and API payload shapes aligned at compile time; the API still validates all untrusted runtime input.
+
+See [Architecture](docs/architecture.md) for module boundaries, trust boundaries, data flow, and known constraints.
+
+## Quick start
+
+### Requirements
+
+- Node.js 22.13 or later
+- The pnpm version pinned in the root `package.json` through Corepack
+- Docker Compose 2.24+ for the API and tusd containers, or FFmpeg and FFprobe on `PATH` for a host API
+
+### Install the workspace
 
 ```bash
 corepack enable
 pnpm install --frozen-lockfile
 ```
 
-Dependency install scripts are blocked. `pnpm-workspace.yaml` lists every package that declares one
-(`core-js`, `esbuild`, `fsevents`) as `false`; none is needed, because esbuild ships its binary as an
-optional dependency. An unlisted script makes the install fail until it is reviewed.
+The checked-in `pnpm-lock.yaml` is the workspace lock. Install lifecycle scripts are denied by default; `pnpm-workspace.yaml` explicitly records the reviewed packages that declare install scripts. If a dependency adds an unreviewed script, installation stops for review.
 
-`plyr` is pinned to 3.8.4: 3.8.5 added a `preinstall` script that downloads and runs another package.
-
-## Running
-
-Web only:
+### Run the browser editor
 
 ```bash
 pnpm run dev
-# http://localhost:5173
 ```
 
-API on the host (copy `apps/api/.env.example` to `apps/api/.env` first):
+Open `http://localhost:5173`. The editor can load a local video and show the initial editing workspace without the API. Backend actions remain unavailable until their endpoints are configured.
+
+### Run the API and upload service locally
+
+For the Docker-backed API and tusd, create the ignored environment file first:
+
+```bash
+Copy-Item apps/api/.env.example apps/api/.env
+docker compose up -d api tusd
+```
+
+Then keep the web app on the host with `pnpm run dev`. To run the API directly on the host, install FFmpeg and FFprobe, configure `apps/api/.env`, and run:
 
 ```bash
 pnpm --filter videoedition-api run dev
 ```
 
-API and upload server in Docker, web on the host:
+The full local stack can also be started with `docker compose up --build -d`; by default, published ports bind to `127.0.0.1`.
+
+## Configuration and storage
+
+Copy `.env.example` to `.env` for web build and Compose settings, and `apps/api/.env.example` to `apps/api/.env` for API settings. These files are ignored by Git. Never put secrets in `VITE_*` variables; Vite embeds them in the browser bundle. `OPENAI_API_KEY` belongs on the API side and is only needed for transcription.
+
+Uploads, results, and temporary media live in `UPLOADS_DIR`, `RESULTS_DIR`, and `TEMP_DIR`. Use directories dedicated to this application: startup retention cleanup removes expired files. Default retention is 24 hours. See [Operations and configuration](docs/operations.md) and the [HTTP API contract](docs/contracts/api.md).
+
+Important defaults include a 2 GiB upload limit, a four-hour media duration limit when duration is available, two active jobs, twenty queued jobs, and a 10 GiB storage cap. These values are configurable in the API environment. The quota does not reserve space for in-progress uploads or results being written.
+
+## Quality checks
 
 ```bash
-docker compose up -d api tusd
-pnpm run dev
-```
-
-`docker compose up --build -d` also starts the web app on `http://localhost`. Every port is published on
-`127.0.0.1` only. Compose reads `apps/api/.env`, so create it first.
-
-## Verification
-
-```bash
-pnpm run typecheck   # web, web tests and API (including its tests)
-pnpm run lint        # ESLint, no warnings allowed
-pnpm test            # web model tests, component tests, API tests
-pnpm run build:all   # web bundle and API
+pnpm run typecheck
+pnpm run lint
+pnpm test
+pnpm run build:all
 pnpm audit
 ```
 
-API tests that process media need FFmpeg on `PATH` and are skipped without it. There are no browser
-end-to-end tests.
-
-## Configuration
-
-Copy `.env.example` to `.env` (web build and Compose) and `apps/api/.env.example` to `apps/api/.env` (API).
-Both are git-ignored.
-
-Every `VITE_*` value is embedded in the public JavaScript bundle. Never put a secret in one.
-
-| Web build variable | Purpose |
-|---|---|
-| `VITE_API_BASE_URL` | API base URL; without it the backend actions are disabled |
-| `VITE_TUS_ENDPOINT` | Upload endpoint; without it videos stay in the browser |
-
-| API variable | Default | Purpose |
-|---|---|---|
-| `PORT`, `HOST` | `3000`, `127.0.0.1` | Listen address |
-| `CORS_ORIGIN` | localhost and 127.0.0.1 on 5173 and 4173 | Allowed origins, comma separated; `*` is rejected |
-| `API_AUTH_TOKEN` | empty | Bearer token for every request except `/health`; 32 characters or more |
-| `ALLOW_UNAUTHENTICATED` | unset | `true` allows a non-loopback `HOST` without a token; only for loopback-published containers |
-| `UPLOADS_DIR`, `RESULTS_DIR`, `TEMP_DIR` | `./uploads`, `./results`, `./temp` | Storage. Use directories dedicated to this app: old files in them are deleted |
-| `FFMPEG_PATH`, `FFPROBE_PATH` | from `PATH` | Binaries |
-| `PUBLIC_API_URL` | `http://localhost:3000` | Base of the result URLs |
-| `OPENAI_API_KEY` | empty | Needed only for transcription; server side only |
-
-## Limits
-
-| Limit | Default | Variable |
-|---|---|---|
-| Upload size | 2 GiB (tusd and API; the browser check is fixed at 2 GiB) | `MAX_UPLOAD_BYTES` |
-| Upload type | `video/*` declared, then checked with FFprobe (MP4/MOV, Matroska/WebM, AVI, MPEG, FLV, Ogg, ASF) | |
-| Video duration | 4 hours, when the file reports one | `MAX_MEDIA_SECONDS` |
-| Jobs running / waiting | 2 / 20, then `429` | `MAX_CONCURRENT_JOBS`, `MAX_QUEUED_JOBS` |
-| Stored uploads and results | 10 GiB, checked when an upload is created | `MAX_STORAGE_BYTES` |
-| Retention | uploads and results are deleted after 24 hours | `RETENTION_HOURS` |
-| API request body | 1 MiB; a larger capture ZIP is built in the browser instead | |
-| Timeline segments per job; items per list request | 1000; 500 | |
-
-Files used by queued or running jobs are not deleted. The storage quota does not reserve space for
-uploads in progress or for results still being written, so keep free disk above it.
+The test suite covers web models, React components, and API behavior. API media tests need FFmpeg on `PATH`; browser end-to-end coverage is not currently included.
 
 ## Server deployment
 
-`docker-compose.remote.yml` puts TLS and a password in front of the web app, the API and uploads, and
-stops publishing the API and tusd ports. It needs Docker Compose 2.24 or later.
+`docker-compose.remote.yml` places TLS and shared HTTP Basic authentication in front of the web application, API, and upload service. It requires a domain, certificates, `SERVER_NAME`, `API_AUTH_TOKEN` (at least 32 characters), and `HTPASSWD_FILE`. The API and tusd ports are not published directly by that configuration.
 
-1. Point a domain at the server and obtain a certificate for it (files under
-   `/etc/letsencrypt/live/<domain>/`).
-2. Create a password file: `htpasswd -B -c htpasswd <user>` (from `apache2-utils`).
-3. In `.env` set `SERVER_NAME`, `API_AUTH_TOKEN` (`openssl rand -hex 32`), `HTPASSWD_FILE` and, if the
-   certificates are elsewhere, `LETSENCRYPT_DIR`. Create `apps/api/.env`.
-4. Start: `docker compose -f docker-compose.yml -f docker-compose.remote.yml up --build -d`.
+This mode is designed only for a small trusted group. It has no user accounts, per-user storage, or rate limiting; the queue is in memory and jobs are lost on restart; tusd runs as root in its container. The remote Compose and Nginx configuration have been checked as configuration, but have not been validated in a real server environment. Do not treat this project as a public multi-user service.
 
-Compose refuses to start without `HTPASSWD_FILE` or `API_AUTH_TOKEN`. Nginx adds the token to the requests
-it forwards, so the browser only asks for the password.
+## Repository map
 
-This protects a small trusted group, not a public service: there are no user accounts, everyone with the
-password shares the same storage and job queue, there is no rate limiting, jobs are lost on restart and
-tusd runs as root inside its container. The Compose and Nginx files have been checked statically, not run
-on a server.
+```text
+src/                    React editor, state, model, API client, and UI components
+apps/api/               Fastify API, validation, job services, storage, and media processing
+packages/contracts/     Shared request and response types
+tests/                  Web model, component, and API tests
+docker-compose*.yml     Local and optional remote deployment topologies
+docs/                   Architecture and HTTP contract
+```
 
-## License
+## Documentation
 
-The original code of this project is licensed under the [MIT License](LICENSE),
-Copyright (c) 2026 Harold Alejandro Villanueva Borda.
+| Guide | Purpose |
+|---|---|
+| [Architecture](docs/architecture.md) | Component boundaries, flow, trust boundaries, and constraints |
+| [Operations](docs/operations.md) | Environment, storage, limits, local operation, and remote deployment |
+| [HTTP API contract](docs/contracts/api.md) | Routes, validation, authorization, job and upload behavior |
 
-The license does not cover third-party software. Dependencies installed by pnpm keep their own licenses,
-and so do the software in the container images: the API image installs FFmpeg from Alpine, which is
-distributed under the GPL, next to Node.js, and the other images contain tusd and Nginx.
+## License and attribution
+
+Original project code is licensed under the [MIT License](LICENSE). Copyright (c) 2026 Harold Alejandro Villanueva Borda. Third-party packages, container images, and bundled tools retain their own terms; see the relevant package metadata and container notices.
+
+Maintainer: [HarryLexvb](https://github.com/HarryLexvb).
