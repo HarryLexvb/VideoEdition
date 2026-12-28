@@ -1,0 +1,46 @@
+# Server deployment: TLS and a password in front of the web app, API and uploads.
+# Requires Docker Compose 2.24 or later (!reset, !override).
+#   docker compose -f docker-compose.yml -f docker-compose.remote.yml up --build -d
+services:
+  api:
+    ports: !reset []
+    environment:
+      ALLOW_UNAUTHENTICATED: 'false'
+      API_AUTH_TOKEN: '${API_AUTH_TOKEN:?set API_AUTH_TOKEN}'
+      CORS_ORIGIN: 'https://${SERVER_NAME:?set SERVER_NAME}'
+      PUBLIC_API_URL: 'https://${SERVER_NAME}/api'
+
+  tusd:
+    ports: !reset []
+    command:
+      - '-upload-dir=/srv/tusd-data'
+      - '-behind-proxy'
+      - '-max-size=${MAX_UPLOAD_BYTES:-2147483648}'
+      - '-cors-allow-origin=^https://${SERVER_NAME}$$'
+      - '-hooks-http=http://api:3000/hooks/upload'
+      - '-hooks-http-forward-headers=Authorization'
+      - '-hooks-enabled-events=pre-create,post-finish'
+      - '-hooks-http-retry=3'
+      - '-hooks-http-backoff=1s'
+
+  web:
+    build:
+      args:
+        VITE_API_BASE_URL: 'https://${SERVER_NAME}/api'
+        VITE_TUS_ENDPOINT: 'https://${SERVER_NAME}/files/'
+    ports: !override
+      - '80:80'
+      - '443:443'
+    environment:
+      SERVER_NAME: '${SERVER_NAME}'
+      API_AUTH_TOKEN: '${API_AUTH_TOKEN}'
+    volumes:
+      - ./nginx.remote.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - type: bind
+        source: '${HTPASSWD_FILE:?set HTPASSWD_FILE}'
+        target: /etc/nginx/htpasswd
+        read_only: true
+        bind:
+          create_host_path: false
+      - '${LETSENCRYPT_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro'
+      - /var/www/certbot:/var/www/certbot:ro

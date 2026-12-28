@@ -1,0 +1,8 @@
+{
+  "name": "@videoedition/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": "Harold Alejandro Villanueva Borda",
+  "types": "index.d.ts"
+}

@@ -1,0 +1,72 @@
+# Local use only: every port is published on 127.0.0.1.
+# For a server, add docker-compose.remote.yml (see README).
+services:
+  # Backend API (Fastify + FFmpeg)
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: videoedition-api
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - uploads_data:/app/uploads
+      - results_data:/app/results
+      - temp_data:/app/temp
+    env_file:
+      - ./apps/api/.env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      # Safe only because the port above is bound to loopback.
+      ALLOW_UNAUTHENTICATED: 'true'
+      UPLOADS_DIR: /app/uploads
+      RESULTS_DIR: /app/results
+      TEMP_DIR: /app/temp
+      CORS_ORIGIN: 'http://localhost,http://127.0.0.1,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173'
+      PUBLIC_API_URL: '${PUBLIC_API_URL:-http://127.0.0.1:3000}'
+      MAX_UPLOAD_BYTES: '${MAX_UPLOAD_BYTES:-2147483648}'
+    depends_on:
+      - tusd
+    restart: unless-stopped
+
+  # Resumable upload server (tus protocol)
+  tusd:
+    image: tusproject/tusd:v2.10.4@sha256:ec682f1113ec5a2855fd537a8c8316a6cef6060c945272396e5199a231693027
+    container_name: videoedition-tusd
+    user: root # needed to write to the shared volume
+    ports:
+      - '127.0.0.1:1080:8080'
+    volumes:
+      - uploads_data:/srv/tusd-data
+    command:
+      - '-upload-dir=/srv/tusd-data'
+      - '-max-size=${MAX_UPLOAD_BYTES:-2147483648}'
+      - '-cors-allow-origin=^http://(localhost|127\.0\.0\.1)(:[0-9]+)?$$'
+      - '-hooks-http=http://api:3000/hooks/upload'
+      - '-hooks-enabled-events=pre-create,post-finish'
+      - '-hooks-http-retry=3'
+      - '-hooks-http-backoff=1s'
+    restart: unless-stopped
+
+  # Web build served by Nginx
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        VITE_API_BASE_URL: '${VITE_API_BASE_URL:-http://127.0.0.1:3000}'
+        VITE_TUS_ENDPOINT: '${VITE_TUS_ENDPOINT:-http://127.0.0.1:1080/files/}'
+    container_name: videoedition-web
+    ports:
+      - '127.0.0.1:80:80'
+    depends_on:
+      - api
+      - tusd
+    restart: unless-stopped
+
+volumes:
+  uploads_data:
+  results_data:
+  temp_data:

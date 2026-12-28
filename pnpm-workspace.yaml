@@ -1,0 +1,14 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# Every dependency install script must be listed here. All are blocked.
+allowBuilds:
+  core-js: false
+  esbuild: false
+  fsevents: false
+
+# readdir-glob 3 (used by archiver 8) asks for minimatch 10, which has open advisories.
+# Remove once readdir-glob accepts a patched range.
+overrides:
+  'readdir-glob>minimatch': '^11.0.8'

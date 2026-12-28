@@ -1,0 +1,62 @@
+{
+  "name": "videoedition",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": "Harold Alejandro Villanueva Borda",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --strictPort",
+    "dev:open": "vite --strictPort --open",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json && pnpm --filter videoedition-api run typecheck",
+    "build": "pnpm run typecheck && vite build",
+    "preview": "vite preview",
+    "build:all": "pnpm run build && pnpm --filter videoedition-api run build",
+    "test": "pnpm run test:web && pnpm run test:components && pnpm --filter videoedition-api run test",
+    "test:web": "tsx --test \"tests/**/*.test.ts\"",
+    "lint": "eslint . --max-warnings 0",
+    "test:components": "vitest run"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@videoedition/contracts": "workspace:*",
+    "@vitejs/plugin-react": "^6.0.1",
+    "autoprefixer": "^10.4.27",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "jsdom": "^29.1.1",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^3.4.17",
+    "tsx": "^4.15.7",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.96.0",
+    "@uppy/core": "^5.2.0",
+    "@uppy/dashboard": "^5.1.1",
+    "@uppy/react": "^5.2.0",
+    "@uppy/tus": "^5.1.1",
+    "clsx": "^2.1.1",
+    "jszip": "^3.10.1",
+    "lucide-react": "^1.7.0",
+    "plyr": "3.8.4",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "react-router-dom": "^7.18.8",
+    "wavesurfer.js": "^7.12.5",
+    "zustand": "^5.0.12"
+  },
+  "packageManager": "pnpm@11.29.1+sha512.c13adfdbf6ba9addb9714ca4dc9538819d49c16ed3f142ff1d509c259df825378f6884aa6c673b0c67ded5d08e7ca5e052393a4d638f72ef3981472989836c73",
+  "engines": {
+    "node": ">=22.13"
+  }
+}
